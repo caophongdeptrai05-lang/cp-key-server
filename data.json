@@ -1,18 +1,8 @@
 [
   {
     "username": "CaoPhong_Admin",
-    "serial": "6fe4063c",
-    "price": 50
-  },
-  {
-    "username": "CaoPhong_Admin",
-    "serial": "6fe4063c",
+    "serial": "6FE4063C",
     "price": 150
-  },
-  {
-    "username": "CaoPhong_Phone",
-    "serial": "PFU8V8BEBYB6TK7H",
-    "price": 50
   },
   {
     "username": "CaoPhong_Phone",
@@ -36,12 +26,12 @@
   },
   {
     "username": "Long nhat",
-    "serial": "8850d720",
+    "serial": "8850D720",
     "price": 50
   },
   {
     "username": "nguyễn tiến",
-    "serial": "00744880000a0215",
+    "serial": "00744880000A0215",
     "price": 50
   },
   {
@@ -66,7 +56,7 @@
   },
   {
     "username": "tiến đạt",
-    "serial": "b17c6bb1",
+    "serial": "B17C6BB1",
     "price": 50
   },
   {
@@ -91,7 +81,7 @@
   },
   {
     "username": "nguyễn hy",
-    "serial": "aa0205f6",
+    "serial": "AA0205F6",
     "price": 50
   },
   {
@@ -106,7 +96,7 @@
   },
   {
     "username": "đào minh quân",
-    "serial": "7lpjusrcpzv4f6g6",
+    "serial": "7LPJUSRCPZV4F6G6",
     "price": 50
   },
   {
@@ -116,7 +106,7 @@
   },
   {
     "username": "minh duong",
-    "serial": "a3fbf53",
+    "serial": "A3FBF53",
     "price": 50
   },
   {
@@ -151,12 +141,12 @@
   },
   {
     "username": "tiến vũ",
-    "serial": "032f9c7a0404",
+    "serial": "032F9C7A0404",
     "price": 50
   },
   {
     "username": "dm",
-    "serial": "4790404c0221",
+    "serial": "4790404C0221",
     "price": 50
   },
   {
@@ -171,12 +161,12 @@
   },
   {
     "username": "tran thanh",
-    "serial": "70af1515",
+    "serial": "70AF1515",
     "price": 50
   },
   {
     "username": "nguyễn tùng anh",
-    "serial": "377ee804",
+    "serial": "377EE804",
     "price": 50
   },
   {
@@ -191,7 +181,7 @@
   },
   {
     "username": "tuấn an",
-    "serial": "52525c98",
+    "serial": "52525C98",
     "price": 50
   },
   {
@@ -201,7 +191,7 @@
   },
   {
     "username": "phạm trường ninh",
-    "serial": "hyo7nft4cicyzpso",
+    "serial": "HYO7NFT4CICYZPSO",
     "price": 50
   },
   {
@@ -221,7 +211,7 @@
   },
   {
     "username": "khuong duy",
-    "serial": "83c065el",
+    "serial": "83C065E1",
     "price": 50
   }
 ]
