@@ -7,11 +7,12 @@ on:
     paths:
       - data.json
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   guardian:
@@ -27,15 +28,22 @@ jobs:
         with:
           python-version: '3.x'
 
-      - name: Validate, auto-fix, or rollback data.json
+      - name: Validate, auto-fix, check key drop, or rollback data.json
+        id: validate
         run: |
           python3 - <<'EOF'
           import json
+          import os
           import re
           import subprocess
           import sys
 
           DATA_FILE = "data.json"
+          env_file = os.environ["GITHUB_ENV"]
+
+          def set_env(k, v):
+              with open(env_file, "a", encoding="utf-8") as f:
+                  f.write(f"{k}={v}\n")
 
           def is_valid_dataset(data):
               if not isinstance(data, list) or len(data) == 0:
@@ -67,10 +75,11 @@ jobs:
                           with open(DATA_FILE, "w", encoding="utf-8") as f:
                               f.write(raw)
                           print(f"Rolled back data.json to valid commit {c}")
+                          set_env("ALERT_ROLLBACK", f"Auto-rolled back data.json to commit {c[:7]}")
                           return data
                   except Exception:
                       continue
-              print("ERROR: No valid historical commit found for data.json", file=sys.stderr)
+              set_env("ALERT_ROLLBACK", "CRITICAL: data.json corrupted and no valid historical commit found!")
               sys.exit(1)
 
           try:
@@ -110,8 +119,23 @@ jobs:
 
           fixed_data = [dedup[k] for k in order]
           if not fixed_data:
-              print("ERROR: No valid records after sanitization", file=sys.stderr)
+              set_env("ALERT_DROP", "CRITICAL: data.json has 0 valid records after sanitization!")
               sys.exit(1)
+
+          # Check sudden key drop (> 5 keys) compared to previous commit
+          try:
+              prev_raw = subprocess.check_output(
+                  ["git", "show", f"HEAD~1:{DATA_FILE}"], stderr=subprocess.DEVNULL
+              ).decode("utf-8")
+              prev_data = json.loads(prev_raw)
+              if isinstance(prev_data, list):
+                  diff = len(prev_data) - len(fixed_data)
+                  if diff > 5:
+                      msg = f"Sudden key drop detected: {len(prev_data)} -> {len(fixed_data)} (-{diff} keys)"
+                      print(f"WARNING: {msg}")
+                      set_env("ALERT_DROP", msg)
+          except Exception:
+              pass
 
           with open(DATA_FILE, "r", encoding="utf-8") as f:
               before = f.read()
@@ -139,7 +163,34 @@ jobs:
 
       - name: Verify 24/7 CDN & Raw endpoints
         run: |
+          ENDPOINT_ERRORS=""
           echo "Checking raw.githubusercontent.com..."
-          curl -fsSI --retry 3 --max-time 15 "https://raw.githubusercontent.com/caophongdeptrai05-lang/cp-key-server/main/data.json" | head -n 5
+          if ! curl -fsSI --retry 3 --max-time 15 "https://raw.githubusercontent.com/caophongdeptrai05-lang/cp-key-server/main/data.json" | head -n 5; then
+            ENDPOINT_ERRORS="${ENDPOINT_ERRORS}raw.githubusercontent.com unreachable; "
+          fi
           echo "Checking cdn.jsdelivr.net..."
-          curl -fsSI --retry 3 --max-time 15 "https://cdn.jsdelivr.net/gh/caophongdeptrai05-lang/cp-key-server@main/data.json" | head -n 5
+          if ! curl -fsSI --retry 3 --max-time 15 "https://cdn.jsdelivr.net/gh/caophongdeptrai05-lang/cp-key-server@main/data.json" | head -n 5; then
+            ENDPOINT_ERRORS="${ENDPOINT_ERRORS}cdn.jsdelivr.net unreachable; "
+          fi
+          if [ -n "$ENDPOINT_ERRORS" ]; then
+            echo "ALERT_ENDPOINT=$ENDPOINT_ERRORS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Create or update GitHub Issue on alerts
+        if: always() && (env.ALERT_ROLLBACK != '' || env.ALERT_DROP != '' || env.ALERT_ENDPOINT != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="[Key Guardian Alert] Incident detected on cp-key-server"
+          BODY="### Key Guardian 24/7 Alert
+          - **Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          - **Rollback:** ${ALERT_ROLLBACK:-None}
+          - **Key Drop:** ${ALERT_DROP:-None}
+          - **Endpoints:** ${ALERT_ENDPOINT:-OK}"
+
+          EXISTING=$(gh issue list --repo "${{ github.repository }}" --state open --search "$TITLE" --json number --jq '.[0].number')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "${{ github.repository }}" --body "$BODY"
+          else
+            gh issue create --repo "${{ github.repository }}" --title "$TITLE" --body "$BODY"
+          fi
