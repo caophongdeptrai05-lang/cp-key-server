@@ -1,0 +1,145 @@
+name: Key Guardian 24/7
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - data.json
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  guardian:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Validate, auto-fix, or rollback data.json
+        run: |
+          python3 - <<'EOF'
+          import json
+          import re
+          import subprocess
+          import sys
+
+          DATA_FILE = "data.json"
+
+          def is_valid_dataset(data):
+              if not isinstance(data, list) or len(data) == 0:
+                  return False
+              for item in data:
+                  if not isinstance(item, dict):
+                      return False
+                  if not str(item.get("username", "")).strip():
+                      return False
+                  if not str(item.get("serial", "")).strip():
+                      return False
+              return True
+
+          def load_json_safe(path):
+              with open(path, "r", encoding="utf-8") as f:
+                  return json.load(f)
+
+          def rollback_to_last_valid():
+              commits = subprocess.check_output(
+                  ["git", "log", "--format=%H", "--", DATA_FILE]
+              ).decode().splitlines()
+              for c in commits[1:]:
+                  try:
+                      raw = subprocess.check_output(
+                          ["git", "show", f"{c}:{DATA_FILE}"]
+                      ).decode("utf-8")
+                      data = json.loads(raw)
+                      if is_valid_dataset(data):
+                          with open(DATA_FILE, "w", encoding="utf-8") as f:
+                              f.write(raw)
+                          print(f"Rolled back data.json to valid commit {c}")
+                          return data
+                  except Exception:
+                      continue
+              print("ERROR: No valid historical commit found for data.json", file=sys.stderr)
+              sys.exit(1)
+
+          try:
+              data = load_json_safe(DATA_FILE)
+              if not is_valid_dataset(data):
+                  raise ValueError("Dataset empty or invalid structure")
+          except Exception as e:
+              print(f"data.json corrupted ({e}), attempting rollback...")
+              data = rollback_to_last_valid()
+
+          # Auto-fix: trim serials (preserve case), convert string price to int, deduplicate case-insensitively keeping highest price
+          dedup = {}
+          order = []
+          for item in data:
+              username = str(item.get("username", "")).strip()
+              serial = re.sub(r"[\s\r\n\t]+", "", str(item.get("serial", "")).strip().strip('"').strip("'"))
+              raw_price = item.get("price", 50)
+              if isinstance(raw_price, str):
+                  digits = re.sub(r"[^0-9]", "", raw_price)
+                  price = int(digits) if digits else 50
+              elif isinstance(raw_price, (int, float)):
+                  price = int(raw_price)
+              else:
+                  price = 50
+
+              if not username or not serial:
+                  continue
+
+              key = serial.lower()
+              record = {"username": username, "serial": serial, "price": price}
+              if key not in dedup:
+                  dedup[key] = record
+                  order.append(key)
+              else:
+                  if price > dedup[key]["price"]:
+                      dedup[key] = record
+
+          fixed_data = [dedup[k] for k in order]
+          if not fixed_data:
+              print("ERROR: No valid records after sanitization", file=sys.stderr)
+              sys.exit(1)
+
+          with open(DATA_FILE, "r", encoding="utf-8") as f:
+              before = f.read()
+
+          after = json.dumps(fixed_data, indent=2, ensure_ascii=False) + "\n"
+          if before != after:
+              with open(DATA_FILE, "w", encoding="utf-8") as f:
+                  f.write(after)
+              print(f"Auto-fixed/formatted data.json ({len(fixed_data)} records).")
+          else:
+              print(f"data.json is healthy ({len(fixed_data)} records).")
+          EOF
+
+      - name: Commit and push fixes if any
+        run: |
+          if [ -n "$(git status --porcelain data.json)" ]; then
+            git config user.name "Key Guardian Bot"
+            git config user.email "actions@users.noreply.github.com"
+            git add data.json
+            git commit -m "chore(guardian): auto-fix / validate data.json"
+            git push
+          else
+            echo "No changes to commit."
+          fi
+
+      - name: Verify 24/7 CDN & Raw endpoints
+        run: |
+          echo "Checking raw.githubusercontent.com..."
+          curl -fsSI --retry 3 --max-time 15 "https://raw.githubusercontent.com/caophongdeptrai05-lang/cp-key-server/main/data.json" | head -n 5
+          echo "Checking cdn.jsdelivr.net..."
+          curl -fsSI --retry 3 --max-time 15 "https://cdn.jsdelivr.net/gh/caophongdeptrai05-lang/cp-key-server@main/data.json" | head -n 5
