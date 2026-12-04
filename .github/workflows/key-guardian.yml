@@ -90,7 +90,7 @@ jobs:
               print(f"data.json corrupted ({e}), attempting rollback...")
               data = rollback_to_last_valid()
 
-          # Auto-fix: trim serials (preserve case), convert string price to int, deduplicate case-insensitively keeping highest price
+          # Auto-fix: trim serials (preserve case), convert string price to int, deduplicate only when both serial (case-insensitive) and price match
           dedup = {}
           order = []
           for item in data:
@@ -108,14 +108,11 @@ jobs:
               if not username or not serial:
                   continue
 
-              key = serial.lower()
+              key = (serial.lower(), price)
               record = {"username": username, "serial": serial, "price": price}
               if key not in dedup:
                   dedup[key] = record
                   order.append(key)
-              else:
-                  if price > dedup[key]["price"]:
-                      dedup[key] = record
 
           fixed_data = [dedup[k] for k in order]
           if not fixed_data:
